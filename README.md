@@ -2,7 +2,7 @@
 
 # Effort on Switch
 
-第一次切到一个 Magpie 模型，DeepSeek Harness 会选它支持的最高思考档。你随后手选的档位优先，下次切回来接着用。
+在 DeepSeek Harness 里，首次切到一个模型时，插件会选它支持的最高思考档。你手动换了档，下次切回来就用你选的。内置提供方、自定义端点和 Magpie 都适用。
 
 假设你的启动模型用 **Medium**。切到另一个支持 **Max** 的模型，选择器会显示 **Max**。把它调成 **Low**，切回启动模型，你看到的是 **Medium**。再回来，就是刚才选的 **Low**。
 
@@ -11,16 +11,16 @@
 当前版本适配 **DSH 0.2.2-rc.5**。在 DSH 的插件市场打开「添加插件」，粘贴下面的安装包地址，启用后按宿主提示重新加载。
 
 ```text
-https://github.com/ViCrack/dsh-effort-on-switch/releases/download/v0.1.0/dsh-effort-on-switch.tgz
+https://github.com/ViCrack/dsh-effort-on-switch/releases/download/v0.2.0/dsh-effort-on-switch.tgz
 ```
 
 如果用终端安装，请先完全退出桌面应用，运行下面的命令，再打开 DSH 并在插件管理页启用。
 
 ```sh
-dsh plugin --profile desktop add https://github.com/ViCrack/dsh-effort-on-switch/releases/download/v0.1.0/dsh-effort-on-switch.tgz
+dsh plugin --profile desktop add https://github.com/ViCrack/dsh-effort-on-switch/releases/download/v0.2.0/dsh-effort-on-switch.tgz
 ```
 
-[下载 v0.1.0](https://github.com/ViCrack/dsh-effort-on-switch/releases/tag/v0.1.0) · [查看版本记录](https://github.com/ViCrack/dsh-effort-on-switch/releases)
+[下载 v0.2.0](https://github.com/ViCrack/dsh-effort-on-switch/releases/tag/v0.2.0) · [查看版本记录](https://github.com/ViCrack/dsh-effort-on-switch/releases)
 
 ## 切换时会发生什么
 
@@ -32,13 +32,13 @@ dsh plugin --profile desktop add https://github.com/ViCrack/dsh-effort-on-switch
 | 手动选了 `Default`，或切回原本配置为 `Default` 的启动模型 | 继续交给提供方决定 |
 | 切到只提供 `Off` 或没有思考档的模型 | 沿用 DSH 的原生选择 |
 
-鼠标、键盘和网页端的 `/model` 共用这条策略。插件按 DSH 目录给出的档位顺序选择，Magpie 下次同步新增模型或档位后，下一次切换就能读到。你手选的档位如果被提供方撤掉，插件会在剩余档位里选最高。
+鼠标、键盘和网页端的 `/model` 共用这条策略。模型目录更新后，插件会在下次切换时读取新的档位。你手选的档位如果被提供方撤掉，插件会在剩余档位里选最高。
 
 ## 启动模型和已有配置
 
-新建会话继续使用你保存的启动模型和档位，恢复会话时也沿用 DSH 已保存的选择。切换到临时使用的 Magpie 模型时，DSH 把选择记在当前会话里。要调整启动模型的档位，可以切回它，再从思考档菜单里选择。
+新建会话继续使用你保存的启动模型和档位，恢复会话时也沿用 DSH 已保存的选择。切到其他模型时，DSH 把选择记在当前会话里。要调整启动模型的档位，可以切回它，再从思考档菜单里选择。
 
-插件识别 provider ID `magpie` 和 `magpie-` 前缀，包括 `magpie-responses` 和 `magpie-anthropic`。插件按 provider 和模型 ID 在当前 DSH profile 中保存手选偏好。它直接读取模型目录，你可以删掉专门为切换维护的逐模型清单。如果 `effort-default-fallback` 还管着其他默认值，可以继续保留它。
+偏好按提供方和模型 ID 分开保存。同名模型接在两个端点上，可以各用各的档位。从 v0.1.0 升级后，之前为 Magpie 模型选过的档位会继续生效。新提供方和新模型直接读取 DSH 的模型目录，无需另配清单。
 
 ## 验证与兼容性
 

@@ -62,7 +62,7 @@ window.__ModuleLoader__.load({
                 if (key !== 'select') return Reflect.get(object, key, object)
                 return selection => {
                   const { provider, model } = selection
-                  if ((provider === 'magpie' || provider.startsWith('magpie-')) && row === `${provider}/${model}`) {
+                  if (row === `${provider}/${model}`) {
                     const { current } = object.store.getSnapshot()
                     if (current?.provider === provider && current.model === model) {
                       return Promise.resolve({ ok: true, value: undefined })

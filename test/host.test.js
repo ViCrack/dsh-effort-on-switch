@@ -3,8 +3,8 @@ import test from 'node:test'
 import { routeKey, switchEffort } from '../src/policy.js'
 import { registerSwitch } from '../src/switch.js'
 
-const A = { provider: 'magpie', model: 'A' }
-const B = { provider: 'magpie', model: 'B' }
+const A = { provider: 'deepseek', model: 'A' }
+const B = { provider: 'work-gateway', model: 'B' }
 const sessionId = 'test-session'
 const original = Symbol.for('cordis.original')
 const nativeResult = Symbol('native result')
@@ -39,7 +39,10 @@ function memoryTable() {
 function host({ current = selection(A, 'medium'), table = memoryTable(), principal = 'owner' } = {}) {
   const state = {
     current, table, global: selection(A, 'medium'),
-    catalogue: new Map([['A', levels('low', 'medium', 'high')], ['B', levels('off', 'low', 'high', 'xhigh')]]),
+    catalogue: {
+      [A.provider]: { [A.model]: levels('low', 'medium', 'high') },
+      [B.provider]: { [B.model]: levels('off', 'low', 'high', 'xhigh') },
+    },
     currentReads: [], nativeCalls: [], attempts: [], saves: [], lookups: [],
     reject: undefined, unavailable: undefined,
   }
@@ -71,7 +74,7 @@ function host({ current = selection(A, 'medium'), table = memoryTable(), princip
       llm: {
         async resolveModelInfo(provider, model) {
           state.lookups.push({ provider, model })
-          return { reasoning: state.catalogue.get(model) }
+          return { reasoning: state.catalogue[provider]?.[model] }
         },
       },
       agentDefaultModel: {
@@ -174,7 +177,7 @@ for (const [label, reasoning] of [
 ]) {
   test(`a switch with ${label} leaves the native effort unset`, async () => {
     const h = host()
-    h.catalogue.set('B', reasoning)
+    h.catalogue[B.provider][B.model] = reasoning
     await h.select(B)
     assert.deepEqual(h.current, B)
     assert.equal(Object.hasOwn(h.nativeCalls[0].request, 'reasoningEffort'), false)
@@ -225,7 +228,7 @@ test('automatic maximum follows a changed catalogue with the same table after re
   assert.deepEqual(first.current, selection(B, 'xhigh'))
   await first.select(A)
   const next = host({ table: first.table })
-  next.catalogue.set('B', levels('low', 'high', 'xhigh', 'new-tier', 'off'))
+  next.catalogue[B.provider][B.model] = levels('low', 'high', 'xhigh', 'new-tier', 'off')
   await next.select(B)
   assert.deepEqual(next.current, selection(B, 'new-tier'))
 })
@@ -234,26 +237,38 @@ test('a pre-install manual choice falls back when removed and is restored when o
   const h = host({ current: selection(B, 'low') })
   await h.select(A)
   assert.equal(h.table.rows.get(routeKey(B)), 'low')
-  h.catalogue.set('B', levels('high', 'new-tier', 'off'))
+  h.catalogue[B.provider][B.model] = levels('high', 'new-tier', 'off')
   await h.select(B)
   assert.deepEqual(h.current, selection(B, 'new-tier'))
   await h.select(A)
-  h.catalogue.set('B', levels('low', 'high', 'new-tier'))
+  h.catalogue[B.provider][B.model] = levels('low', 'high', 'new-tier')
   await h.select(B)
   assert.deepEqual(h.current, selection(B, 'low'))
 })
 
-test('the same model id on another managed provider has a separate preference', async () => {
+test('built-in and custom providers sharing a model id use their own catalogue and preference', async () => {
   const h = host()
-  const other = { provider: 'magpie-alt', model: B.model }
-  await h.select(B, 'low')
+  const other = { provider: A.provider, model: B.model }
+  h.catalogue[other.provider][other.model] = levels('off', 'low', 'max')
   await h.select(other)
-  assert.deepEqual(h.current, selection(other, 'xhigh'))
+  assert.deepEqual(h.current, selection(other, 'max'))
   await h.select(other, 'off')
   await h.select(B)
-  assert.deepEqual(h.current, selection(B, 'low'))
+  assert.deepEqual(h.current, selection(B, 'xhigh'))
+  await h.select(B, 'low')
   await h.select(other)
   assert.deepEqual(h.current, selection(other, 'off'))
+  await h.select(B)
+  assert.deepEqual(h.current, selection(B, 'low'))
+})
+
+test('a Magpie choice stored by v0.1.0 still takes precedence over the maximum', async () => {
+  const h = host()
+  const legacy = { provider: 'magpie-responses', model: 'B' }
+  h.catalogue[legacy.provider] = { [legacy.model]: levels('low', 'max') }
+  h.table.rows.set('["magpie-responses","B"]', 'low')
+  await h.select(legacy)
+  assert.deepEqual(h.current, selection(legacy, 'low'))
 })
 
 test('native requireModel rejects an unavailable model before policy catalogue lookup or writes', async () => {
@@ -286,13 +301,10 @@ test('native rejection propagates without recording the departure, arrival or re
   assert.deepEqual(h.saves, [])
 })
 
-for (const [label, provider, principal] of [
-  ['another provider', 'magpiex', 'owner'],
-  ['a non-owner', 'magpie', 'guest'],
-]) {
-  test(`${label} forwards the original receiver, request, result and native global save`, async () => {
-    const h = host({ principal })
-    const route = { provider, model: 'B' }
+for (const provider of [B.provider, 'magpie']) {
+  test(`a guest on ${provider} forwards the original receiver, request, result and native global save`, async () => {
+    const h = host({ principal: 'guest' })
+    const route = { provider, model: B.model }
     const request = Object.freeze({ sessionId, ...route })
     assert.equal(await h.dispatch(request), nativeResult)
     assert.equal(h.nativeCalls.length, 1)

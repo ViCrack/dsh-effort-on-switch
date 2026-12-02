@@ -1,4 +1,4 @@
-import { managed, routeKey, sameRoute, switchEffort } from './policy.js'
+import { hasRoute, routeKey, sameRoute, switchEffort } from './policy.js'
 
 const original = Symbol.for('cordis.original')
 
@@ -34,7 +34,7 @@ export function registerSwitch(ctx, preferences) {
       const native = actual.selectModel
       return function selectModel(request) {
         const forward = () => Reflect.apply(native, receiver, [request])
-        if (actual !== instance || !managed(request)) return forward()
+        if (actual !== instance || !hasRoute(request)) return forward()
         // Private preferences belong to the profile owner. Shared guests follow DSH policy.
         const principal = receiver.ctx?.invocation?.peer?.principal
         if (principal && principal.kind !== 'owner') return forward()
@@ -87,7 +87,7 @@ function selectWithPolicy(receiver, native, commands, request, preferences, logg
         // Commit remembered choices only after the host accepted its selection. Keep the
         // per-agent admission queue until this small durable write settles (A→B→A).
         try {
-          if (switching && managed(current) && current.reasoningEffort !== undefined
+          if (switching && hasRoute(current) && current.reasoningEffort !== undefined
               && preferences.get(routeKey(current)) === undefined) {
             await preferences.put(routeKey(current), current.reasoningEffort)
           }

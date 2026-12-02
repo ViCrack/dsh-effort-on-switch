@@ -1,10 +1,9 @@
 const implicit = new Set(['auto', 'default', 'highest'])
 const disabled = new Set(['off', 'none', 'disabled'])
 
-export function managed(selection) {
-  const id = selection?.provider
-  return typeof selection?.model === 'string' && typeof id === 'string'
-    && (id === 'magpie' || id.startsWith('magpie-'))
+export function hasRoute(selection) {
+  return typeof selection?.provider === 'string' && selection.provider.length > 0
+    && typeof selection.model === 'string' && selection.model.length > 0
 }
 
 export function sameRoute(left, right) {

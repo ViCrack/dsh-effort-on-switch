@@ -7,6 +7,7 @@ const source = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
 const original = Symbol.for('cordis.original')
 const session = { sessionId: 'menu-session' }
 const magpie = { provider: 'magpie-responses', model: 'upstream/next', reasoningEffort: 'low' }
+const current = { provider: 'local-gateway', model: magpie.model, reasoningEffort: 'medium' }
 function row(selection, beforeSelect) {
   return { id: `${selection.provider}/${selection.model}`, selection, beforeSelect }
 }
@@ -19,12 +20,14 @@ function sandbox(startWithModel = true) {
   const disposers = []
   const reached = []
   const directory = {
-    store: { getSnapshot: () => ({ current: { provider: 'magpie', model: 'start' } }) },
+    store: { getSnapshot: () => ({ current }) },
     select(selection) { reached.push({ ...selection }); return Promise.resolve({ ok: true }) },
   }
-  const resolver = { [original]: { directoryFor() { return directory } } }
+  const otherDirectory = { ...directory }
+  const directoryFor = id => id === session.sessionId ? directory : otherDirectory
+  const resolver = { [original]: { directoryFor } }
   const get = id => accessors.has('modelDirectories.directoryFor')
-    ? accessors.get('modelDirectories.directoryFor').get(resolver)(id) : directory
+    ? accessors.get('modelDirectories.directoryFor').get(resolver)(id) : directoryFor(id)
   const contributions = new Map()
   const native = { live: { contributions }, register(value) {
     contributions.set(value.name, value)
@@ -49,29 +52,42 @@ function sandbox(startWithModel = true) {
   return { reached, get, pick, directory, contributions, register, dispose, initial }
 }
 
-test('native /model lookup distinguishes an inherited effort from an explicit effort', async () => {
-  const h = sandbox()
-  await h.pick(magpie)
-  await h.get(session.sessionId).select(magpie)
-  assert.deepEqual(h.reached, [{ provider: magpie.provider, model: magpie.model }, magpie])
-})
+for (const route of [
+  { provider: current.provider, model: 'other-model' },
+  { provider: 'deepseek', model: current.model },
+  { provider: magpie.provider, model: current.model },
+]) {
+  test(`/model switches to ${route.provider}/${route.model} without inheriting an effort`, async () => {
+    const h = sandbox()
+    const explicit = { ...route, reasoningEffort: 'low' }
+    await h.pick(explicit)
+    await h.get(session.sessionId).select(explicit)
+    assert.deepEqual(h.reached, [route, explicit])
+  })
+}
 
 test('/model choosing the current row preserves the current effort', async () => {
   const h = sandbox()
-  assert.equal((await h.pick({ provider: 'magpie', model: 'start', reasoningEffort: 'medium' })).ok, true)
+  assert.equal((await h.pick({ ...current, reasoningEffort: 'low' })).ok, true)
   assert.deepEqual(h.reached, [])
 })
 
-test('a different provider, command or session keeps its supplied effort', async () => {
+test('a different row, command or session keeps its supplied effort', async () => {
   const h = sandbox()
-  const other = { ...magpie, provider: 'another' }
+  const route = { provider: 'work-gateway', model: current.model }
+  const selected = { ...route, reasoningEffort: 'off' }
   const unrelated = { ...h.initial, name: 'another-command' }
   h.register(unrelated)
   assert.equal(h.contributions.get(unrelated.name), unrelated)
-  await h.pick(other)
-  await h.pick(magpie, unrelated.name)
-  await h.pick(magpie, 'model', { sessionId: 's1' }, () => h.get('s2').select(magpie))
-  assert.deepEqual(h.reached, [other, magpie, magpie, { provider: magpie.provider, model: magpie.model }])
+  await h.pick(selected, unrelated.name)
+  const otherDirectory = h.get('s2')
+  assert.notEqual(otherDirectory, h.directory)
+  await h.pick(selected, 'model', session, () => {
+    assert.equal(h.get('s2'), otherDirectory)
+    h.get('s2').select(selected)
+    h.get(session.sessionId).select(magpie)
+  })
+  assert.deepEqual(h.reached, [selected, selected, magpie, route])
 })
 
 test('failed availability checks and native selection errors survive; scope is restored', async () => {
