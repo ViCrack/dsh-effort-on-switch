@@ -2,7 +2,7 @@ url: https://github.com/ViCrack/dsh-effort-on-switch
 name: "ViCrack/dsh-effort-on-switch"
 category: model
 description:
-  en: "Switch to any model at its highest available reasoning effort in DeepSeek Harness. The next time you switch back, your manual choice takes priority."
-  zh: "首次切到模型时，自动选它支持的最高思考档。切回来时优先用你手选的档位。支持 DeepSeek Harness 中的所有模型提供方。"
+  en: "Use concrete reasoning levels without an extra Default option in DeepSeek Harness. Choose each model's highest supported effort and remember manual choices."
+  zh: "思考档菜单只显示模型支持的具体档位，不再额外出现 Default。首次切换选最高档，切回来保留手选。支持所有模型提供方。"
 icon: https://raw.githubusercontent.com/ViCrack/dsh-effort-on-switch/main/assets/icon-180.png
 tarball: https://github.com/ViCrack/dsh-effort-on-switch/releases/latest/download/dsh-effort-on-switch.tgz

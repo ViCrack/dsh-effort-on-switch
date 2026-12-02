@@ -1,8 +1,10 @@
 import { z } from 'zod'
+import { registerForeground } from './src/foreground.js'
+import { registerCatalog } from './src/catalog.js'
 import { registerSwitch } from './src/switch.js'
 
 export const name = 'dsh-effort-on-switch'
-export const inject = ['sessionController', 'storageDomain']
+export const inject = ['sessionController', 'storageDomain', 'llm', 'agentDefaultModel']
 
 export async function apply(ctx) {
   const domain = await ctx.storageDomain.open({
@@ -11,7 +13,10 @@ export async function apply(ctx) {
   })
   try {
     ctx.effect(() => () => domain.close())
-    registerSwitch(ctx, domain.table('models'))
+    const preferences = domain.table('models')
+    registerSwitch(ctx, preferences)
+    registerCatalog(ctx, preferences)
+    registerForeground(ctx, preferences)
   } catch (error) {
     await domain.close()
     throw error

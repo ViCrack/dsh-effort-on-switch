@@ -19,13 +19,11 @@ export function routeKey(selection) {
 export function switchEffort(reasoning, remembered, startupEffort) {
   const levels = reasoning?.efforts
   if (!Array.isArray(levels)) return undefined
-  const offered = id => typeof id === 'string' && levels.some(level => level?.id === id)
-  if (startupEffort === null) return undefined // Preserve a startup model configured for Default.
+  const offered = id => typeof id === 'string' && id.trim() !== '' && !implicit.has(id) && levels.some(level => level?.id === id)
   if (offered(startupEffort)) return startupEffort
-  if (remembered === null) return undefined // The user explicitly chose provider Default.
   if (offered(remembered)) return remembered
   return levels.findLast(level => {
     const id = level?.id
     return typeof id === 'string' && id.trim() !== '' && !implicit.has(id) && !disabled.has(id)
-  })?.id
+  })?.id ?? levels.find(level => level?.id === 'off')?.id
 }

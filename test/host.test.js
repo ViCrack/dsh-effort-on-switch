@@ -172,7 +172,6 @@ test('startup effort wins over an old preference; deliberate edits on the startu
 for (const [label, reasoning] of [
   ['no reasoning catalogue', undefined],
   ['empty effort list', levels()],
-  ['only off', levels('off')],
   ['implicit or disabled entries only', levels('auto', 'default', 'highest', 'none', 'disabled')],
 ]) {
   test(`a switch with ${label} leaves the native effort unset`, async () => {
@@ -191,7 +190,7 @@ test('automatic choice uses catalogue order and ids, skipping trailing aliases a
   assert.equal(switchEffort(reasoning), 'custom-tier')
 })
 
-test('native explicit off and then native Default on B both survive a return to B', async () => {
+test('native explicit off on B survives route-only repeats and a return to B', async () => {
   const h = host()
   await h.select(B, 'off')
   assert.deepEqual(h.current, selection(B, 'off'))
@@ -200,26 +199,34 @@ test('native explicit off and then native Default on B both survive a return to 
   await h.select(B)
   assert.deepEqual(h.current, selection(B, 'off'))
 
-  await h.select(B) // Omitting effort on the already-active route is the native Default action.
-  assert.deepEqual(h.current, B)
-  assert.equal(h.table.rows.get(routeKey(B)), null)
+  await h.select(B)
+  assert.deepEqual(h.current, selection(B, 'off'))
+  assert.equal(h.table.rows.get(routeKey(B)), 'off')
   await h.select(A)
   await h.select(B)
-  assert.deepEqual(h.current, B)
+  assert.deepEqual(h.current, selection(B, 'off'))
   assert.deepEqual(h.global, selection(A, 'medium'))
   assert.deepEqual(h.saves, [])
 })
 
-test('returning to a startup model configured for Default preserves it even with stale local history', async () => {
-  const h = host()
+test('blank startup and legacy null use the highest without overwriting the startup profile', async () => {
+  const h = host({ current: A })
+  h.global = A
+  await h.table.put(routeKey(A), null)
   await h.select(A)
-  assert.deepEqual(h.saves, [A])
+  assert.deepEqual(h.current, selection(A, 'high'))
   await h.select(B)
-  await h.table.put(routeKey(A), 'high')
   await h.select(A)
-  assert.deepEqual(h.current, A)
+  assert.deepEqual(h.current, selection(A, 'high'))
   assert.deepEqual(h.global, A)
-  assert.deepEqual(h.saves, [A])
+  assert.deepEqual(h.saves, [])
+})
+
+test('only-off model automatically selects off', async () => {
+  const h = host()
+  h.catalogue[B.provider][B.model] = levels('off')
+  await h.select(B)
+  assert.deepEqual(h.current, selection(B, 'off'))
 })
 
 test('automatic maximum follows a changed catalogue with the same table after re-registration', async () => {

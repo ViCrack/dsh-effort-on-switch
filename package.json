@@ -1,7 +1,7 @@
 {
   "name": "dsh-effort-on-switch",
-  "version": "0.2.0",
-  "description": "Switch models in DeepSeek Harness at their highest supported reasoning effort and remember manual choices across providers.",
+  "version": "0.3.0",
+  "description": "Use concrete reasoning levels in DeepSeek Harness without the Default menu option. Pick the highest supported effort and remember manual choices across providers.",
   "type": "module",
   "main": "./index.js",
   "icon": "./assets/icon-180.png",
@@ -14,19 +14,19 @@
   "files": ["index.js", "src", "client.js", "cordis.patch.yml", "assets/icon-180.png", "README.md", "LICENSE"],
   "scripts": {
     "test": "node --experimental-test-isolation=none --test",
-    "check": "node --check index.js && node --check src/policy.js && node --check src/switch.js && node --check client.js"
+    "check": "node --check index.js && node --check src/policy.js && node --check src/switch.js && node --check src/catalog.js && node --check src/foreground.js && node --check client.js"
   },
   "engines": { "node": ">=22.19.0", "dsh": "0.2.2-rc.5" },
   "dependencies": { "zod": "4.1.12" },
   "dsh": {
-    "id": "dsh-effort-on-switch", "name": "Effort on Switch · 切模型选最高档", "version": "0.2.0",
+    "id": "dsh-effort-on-switch", "name": "Effort on Switch · 切模型选最高档", "version": "0.3.0",
     "bundle": { "patch": "./cordis.patch.yml" },
     "client": { "platform": "web", "inject": ["@deepseek-ai/dsh-client-ui-model-selection"] },
     "catalog": {
       "category": "model",
       "summary": {
-        "zh": "首次切到模型时选它支持的最高思考档，切回来时用你手选的档位。适用于所有提供方。",
-        "en": "Pick each model’s highest available reasoning effort on first switch and remember manual choices for each provider and model."
+        "zh": "思考档菜单只显示具体档位，不再额外出现 Default。首次切换选最高档，切回来保留手选，适用于所有提供方。",
+        "en": "Show concrete reasoning levels without an extra Default option. Select each model’s highest supported effort and remember manual choices."
       },
       "capabilities": ["model-selection", "reasoning-effort"]
     }

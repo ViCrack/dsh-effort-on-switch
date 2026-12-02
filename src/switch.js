@@ -37,7 +37,7 @@ export function registerSwitch(ctx, preferences) {
         if (actual !== instance || !hasRoute(request)) return forward()
         // Private preferences belong to the profile owner. Shared guests follow DSH policy.
         const principal = receiver.ctx?.invocation?.peer?.principal
-        if (principal && principal.kind !== 'owner') return forward()
+        if (principal?.kind !== 'owner') return forward()
         return selectWithPolicy(receiver, native, commands, request, preferences, ctx.logger)
       }
     },
@@ -69,17 +69,17 @@ function selectWithPolicy(receiver, native, commands, request, preferences, logg
         // A blank session can lack a recorded route; its picker displays the startup route.
         const current = agent.model.current() ?? startup
         const switching = !sameRoute(current, next)
-        const automatic = switching && next.reasoningEffort === undefined
+        const automatic = next.reasoningEffort === undefined
         // Even a manual adjustment to a different session model should stay local. A
         // deliberate effort change on the startup model uses DSH's normal persistence.
-        protectDefault = switching || !sameRoute(startup, next)
+        protectDefault = automatic || switching || !sameRoute(startup, next)
         const key = routeKey(next)
         const previousChoice = preferences.get(key)
         if (automatic) {
           chooseLevel = async () => {
             const { reasoning } = await context.llm.resolveModelInfo(next.provider, next.model)
             const startupEffort = sameRoute(next, startup) ? startup.reasoningEffort ?? null : undefined
-            const level = switchEffort(reasoning, previousChoice, startupEffort)
+            const level = switchEffort(reasoning, previousChoice, !switching && current?.reasoningEffort !== undefined ? current.reasoningEffort : startupEffort)
             if (level !== undefined) next.reasoningEffort = level
           }
         }
