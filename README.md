@@ -8,19 +8,19 @@
 
 ## 安装
 
-当前版本适配 **DSH 0.2.2-rc.5**。在 DSH 的插件市场打开「添加插件」，粘贴下面的安装包地址，启用后按宿主提示重新加载。
+当前版本适配 **DSH 0.2.2-rc.5**。在 DSH 插件市场打开「添加插件」，输入下面的 npm 包名。安装后启用插件，并按提示重新加载。
 
 ```text
-https://github.com/ViCrack/dsh-effort-on-switch/releases/download/v0.2.0/dsh-effort-on-switch.tgz
+dsh-effort-on-switch
 ```
 
 如果用终端安装，请先完全退出桌面应用，运行下面的命令，再打开 DSH 并在插件管理页启用。
 
 ```sh
-dsh plugin --profile desktop add https://github.com/ViCrack/dsh-effort-on-switch/releases/download/v0.2.0/dsh-effort-on-switch.tgz
+dsh plugin --profile desktop add dsh-effort-on-switch
 ```
 
-[下载 v0.2.0](https://github.com/ViCrack/dsh-effort-on-switch/releases/tag/v0.2.0) · [查看版本记录](https://github.com/ViCrack/dsh-effort-on-switch/releases)
+[查看 npm 包](https://www.npmjs.com/package/dsh-effort-on-switch) · [下载 v0.2.0 安装包](https://github.com/ViCrack/dsh-effort-on-switch/releases/tag/v0.2.0) · [查看版本记录](https://github.com/ViCrack/dsh-effort-on-switch/releases)
 
 ## 切换时会发生什么
 
