@@ -1,0 +1,39 @@
+{
+  "name": "dsh-effort-on-switch",
+  "version": "0.1.0",
+  "description": "Switch a Magpie model to its highest supported reasoning effort in DeepSeek Harness and remember manual choices.",
+  "type": "module",
+  "main": "./index.js",
+  "icon": "./assets/icon-180.png",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./icon": "./assets/icon-180.png",
+    "./package.json": "./package.json"
+  },
+  "files": ["index.js", "src", "client.js", "cordis.patch.yml", "assets/icon-180.png", "README.md", "LICENSE"],
+  "scripts": {
+    "test": "node --experimental-test-isolation=none --test",
+    "check": "node --check index.js && node --check src/policy.js && node --check src/switch.js && node --check client.js"
+  },
+  "engines": { "node": ">=22.19.0", "dsh": "0.2.2-rc.5" },
+  "dependencies": { "zod": "4.1.12" },
+  "dsh": {
+    "id": "dsh-effort-on-switch", "name": "Effort on Switch · 切模型选最高档", "version": "0.1.0",
+    "bundle": { "patch": "./cordis.patch.yml" },
+    "client": { "platform": "web", "inject": ["@deepseek-ai/dsh-client-ui-model-selection"] },
+    "catalog": {
+      "category": "model",
+      "summary": {
+        "zh": "第一次切到 Magpie 模型时选最高思考档，再次切回时记住手选档位。",
+        "en": "Pick the highest available effort on the first switch to a Magpie model and remember manual choices."
+      },
+      "capabilities": ["model-selection", "reasoning-effort", "magpie"]
+    }
+  },
+  "keywords": ["dsh-plugin", "deepseek-harness", "dsh", "cordis", "magpie", "reasoning-effort", "model-selection"],
+  "repository": { "type": "git", "url": "git+https://github.com/ViCrack/dsh-effort-on-switch.git" },
+  "bugs": { "url": "https://github.com/ViCrack/dsh-effort-on-switch/issues" },
+  "homepage": "https://github.com/ViCrack/dsh-effort-on-switch#readme",
+  "license": "MIT"
+}

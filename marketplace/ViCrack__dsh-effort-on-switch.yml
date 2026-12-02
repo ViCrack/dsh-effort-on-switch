@@ -1,0 +1,8 @@
+url: https://github.com/ViCrack/dsh-effort-on-switch
+name: "ViCrack/dsh-effort-on-switch"
+category: model
+description:
+  en: "Selects the highest reasoning effort a Magpie model supports when you switch to it in DeepSeek Harness, while preserving your manual effort selection."
+  zh: "在 DeepSeek Harness 中切换到 Magpie 模型时，自动选择该模型支持的最高思考强度，并保留用户手动选择的档位。"
+icon: https://raw.githubusercontent.com/ViCrack/dsh-effort-on-switch/main/assets/icon-180.png
+tarball: https://github.com/ViCrack/dsh-effort-on-switch/releases/latest/download/dsh-effort-on-switch.tgz
