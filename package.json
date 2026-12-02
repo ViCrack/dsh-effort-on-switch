@@ -1,6 +1,6 @@
 {
   "name": "dsh-effort-on-switch",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Use concrete reasoning levels in DeepSeek Harness without the Default menu option. Pick the highest supported effort and remember manual choices across providers.",
   "type": "module",
   "main": "./index.js",
@@ -19,7 +19,7 @@
   "engines": { "node": ">=22.19.0", "dsh": "0.2.2-rc.5" },
   "dependencies": { "zod": "4.1.12" },
   "dsh": {
-    "id": "dsh-effort-on-switch", "name": "Effort on Switch · 切模型选最高档", "version": "0.3.0",
+    "id": "dsh-effort-on-switch", "name": "Effort on Switch · 切模型选最高档", "version": "0.3.1",
     "bundle": { "patch": "./cordis.patch.yml" },
     "client": { "platform": "web", "inject": ["@deepseek-ai/dsh-client-ui-model-selection"] },
     "catalog": {

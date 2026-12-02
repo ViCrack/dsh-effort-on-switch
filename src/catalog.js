@@ -19,7 +19,11 @@ export function registerCatalog(ctx, preferences) {
   return ctx.accessor('sessionController.modelCatalog', { get(receiver) {
     const actual = receiver[original] ?? receiver
     return async function (...args) {
-      const catalog = await Reflect.apply(actual.modelCatalog, receiver, args)
+      // `receiver` is the caller-facing traceable proxy, so its `ctx` is the
+      // caller's context (gateway). Run the native method on the service
+      // instance instead; its own `ctx` carries the service's inject grants
+      // (agentDefaultModel and friends).
+      const catalog = await Reflect.apply(actual.modelCatalog, actual, args)
       return actual === instance && receiver.ctx?.invocation?.peer?.principal?.kind === 'owner'
         ? projectCatalog(catalog, preferences) : catalog
     }
