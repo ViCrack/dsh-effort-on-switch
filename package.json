@@ -1,6 +1,6 @@
 {
   "name": "dsh-effort-on-switch",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "Use concrete reasoning levels in DeepSeek Harness without the Default menu option. Pick the highest supported effort and remember manual choices across providers.",
   "type": "module",
   "main": "./index.js",

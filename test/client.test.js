@@ -133,3 +133,68 @@ test('unload leaves a more recent command contribution in place', () => {
   h.dispose()
   assert.equal(h.contributions.get('model'), replacement)
 })
+
+function repairSandbox(state) {
+  let descriptor
+  runInNewContext(source, { window: { __ModuleLoader__: { load(value) { descriptor = value } } } })
+  assert.equal(descriptor.id, 'dsh-effort-on-switch')
+  const accessors = new Map()
+  const reached = []
+  const store = {
+    getSnapshot: () => state,
+    subscribe() { return () => {} },
+  }
+  const directory = {
+    store,
+    isBlank: () => state.blank,
+    select(selection) { reached.push({ ...selection }); return Promise.resolve({ ok: true }) },
+  }
+  const contributions = new Map()
+  const native = { live: { contributions }, register(value) {
+    contributions.set(value.name, value)
+    return () => contributions.delete(value.name)
+  } }
+  descriptor.factory().apply({
+    commandUi: { [original]: native },
+    accessor(name, value) { accessors.set(name, value) },
+    effect(start) { start() },
+  })
+  return { reached, directoryFor: accessors.get('modelDirectories.directoryFor').get({ [original]: { directoryFor: () => directory } }) }
+}
+
+function vanished(overrides = {}) {
+  return {
+    status: 'ready',
+    routable: false,
+    blank: true,
+    current: { provider: 'magpie-responses', model: 'ztn/glm-5.3-flash' },
+    groups: [
+      { id: 'magpie', models: [{ id: 'auto/deepseek-v4.1-flash' }] },
+      { id: 'magpie-responses', models: [{ id: 'ztn/deepseek-v4-flash' }, { id: 'zzzcoding/gpt-6-astra' }] },
+    ],
+    ...overrides,
+  }
+}
+
+test('a blank session whose remembered model vanished picks a served model from its provider', () => {
+  const h = repairSandbox(vanished())
+  h.directoryFor('session')
+  assert.deepEqual(h.reached, [{ provider: 'magpie-responses', model: 'ztn/deepseek-v4-flash' }])
+})
+
+test('a vanished provider falls back to the first available model', () => {
+  const state = vanished({ current: { provider: 'retired-gateway', model: 'gone' } })
+  const h = repairSandbox(state)
+  h.directoryFor('session')
+  assert.deepEqual(h.reached, [{ provider: 'magpie', model: 'auto/deepseek-v4.1-flash' }])
+})
+
+test('sessions with history or a routable model are never re-pointed', () => {
+  const history = repairSandbox(vanished({ blank: false }))
+  history.directoryFor('session')
+  const routable = repairSandbox(vanished({ routable: true }))
+  routable.directoryFor('session')
+  const settled = repairSandbox(vanished({ status: 'loading', routable: null }))
+  settled.directoryFor('session')
+  assert.deepEqual([...history.reached, ...routable.reached, ...settled.reached], [])
+})
