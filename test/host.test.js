@@ -145,6 +145,25 @@ test('A startup Medium → B highest → manual low → A Medium → B low', asy
   assert.deepEqual(h.saves, [])
 })
 
+test('a pick is remembered for the next session without touching the startup profile', async () => {
+  const h = host()
+  await h.select(B)
+  assert.deepEqual(JSON.parse(h.table.rows.get('@recent')), [{ provider: B.provider, model: B.model }])
+  await h.select(B, 'low')
+  await h.select(A)
+  assert.deepEqual(JSON.parse(h.table.rows.get('@recent')), [
+    { provider: A.provider, model: A.model },
+    { provider: B.provider, model: B.model },
+  ])
+  assert.deepEqual(h.global, selection(A, 'medium'), 'the startup profile keeps its own model')
+  assert.deepEqual(h.saves, [])
+  for (let index = 0; index < 10; index += 1) {
+    h.catalogue[`provider-${index}`] = { model: levels('low', 'high') }
+    await h.select({ provider: `provider-${index}`, model: 'model' })
+  }
+  assert.equal(JSON.parse(h.table.rows.get('@recent')).length, 8)
+})
+
 test('the first switch in a blank session uses the startup route shown in its picker', async () => {
   const h = host()
   h.current = undefined

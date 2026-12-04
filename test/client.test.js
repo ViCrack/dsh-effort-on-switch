@@ -134,21 +134,25 @@ test('unload leaves a more recent command contribution in place', () => {
   assert.equal(h.contributions.get('model'), replacement)
 })
 
-function repairSandbox(state) {
+function adoptSandbox(state) {
   let descriptor
   runInNewContext(source, { window: { __ModuleLoader__: { load(value) { descriptor = value } } } })
   assert.equal(descriptor.id, 'dsh-effort-on-switch')
   const accessors = new Map()
   const reached = []
+  const listeners = []
+  let snapshot = state
   const store = {
-    getSnapshot: () => state,
-    subscribe() { return () => {} },
+    getSnapshot: () => snapshot,
+    subscribe(listener) {
+      listeners.push(listener)
+      return () => {
+        const at = listeners.indexOf(listener)
+        if (at >= 0) listeners.splice(at, 1)
+      }
+    },
   }
-  const directory = {
-    store,
-    isBlank: () => state.blank,
-    select(selection) { reached.push({ ...selection }); return Promise.resolve({ ok: true }) },
-  }
+  const directory = { store, isBlank: () => snapshot.blank, select(selection) { reached.push({ ...selection }); return Promise.resolve({ ok: true }) } }
   const contributions = new Map()
   const native = { live: { contributions }, register(value) {
     contributions.set(value.name, value)
@@ -159,15 +163,16 @@ function repairSandbox(state) {
     accessor(name, value) { accessors.set(name, value) },
     effect(start) { start() },
   })
-  return { reached, directoryFor: accessors.get('modelDirectories.directoryFor').get({ [original]: { directoryFor: () => directory } }) }
+  const resolve = accessors.get('modelDirectories.directoryFor').get({ [original]: { directoryFor: () => directory } })
+  return { reached, listeners, resolve, update(next) { snapshot = next; for (const listener of [...listeners]) listener() } }
 }
 
-function vanished(overrides = {}) {
+function ready(overrides = {}) {
   return {
     status: 'ready',
-    routable: false,
+    routable: true,
     blank: true,
-    current: { provider: 'magpie-responses', model: 'ztn/glm-5.3-flash' },
+    current: { provider: 'magpie-responses', model: 'zzzcoding/gpt-6-astra' },
     groups: [
       { id: 'magpie', models: [{ id: 'auto/deepseek-v4.1-flash' }] },
       { id: 'magpie-responses', models: [{ id: 'ztn/deepseek-v4-flash' }, { id: 'zzzcoding/gpt-6-astra' }] },
@@ -176,25 +181,32 @@ function vanished(overrides = {}) {
   }
 }
 
-test('a blank session whose remembered model vanished picks a served model from its provider', () => {
-  const h = repairSandbox(vanished())
-  h.directoryFor('session')
+test('a blank session adopts the model the catalogue offers it', () => {
+  const h = adoptSandbox(ready())
+  h.resolve('session')
+  assert.deepEqual(h.reached, [{ provider: 'magpie-responses', model: 'zzzcoding/gpt-6-astra' }])
+})
+
+test('a vanished model falls back to a served model of the same provider', () => {
+  const h = adoptSandbox(ready({ routable: false, current: { provider: 'magpie-responses', model: 'ztn/glm-5.3-flash' } }))
+  h.resolve('session')
   assert.deepEqual(h.reached, [{ provider: 'magpie-responses', model: 'ztn/deepseek-v4-flash' }])
 })
 
-test('a vanished provider falls back to the first available model', () => {
-  const state = vanished({ current: { provider: 'retired-gateway', model: 'gone' } })
-  const h = repairSandbox(state)
-  h.directoryFor('session')
+test('a vanished provider falls back to the first served group', () => {
+  const h = adoptSandbox(ready({ routable: false, current: { provider: 'retired-gateway', model: 'gone' } }))
+  h.resolve('session')
   assert.deepEqual(h.reached, [{ provider: 'magpie', model: 'auto/deepseek-v4.1-flash' }])
 })
 
-test('sessions with history or a routable model are never re-pointed', () => {
-  const history = repairSandbox(vanished({ blank: false }))
-  history.directoryFor('session')
-  const routable = repairSandbox(vanished({ routable: true }))
-  routable.directoryFor('session')
-  const settled = repairSandbox(vanished({ status: 'loading', routable: null }))
-  settled.directoryFor('session')
-  assert.deepEqual([...history.reached, ...routable.reached, ...settled.reached], [])
+test('sessions with history, a loading state or a later update are left alone', () => {
+  const history = adoptSandbox(ready({ blank: false }))
+  history.resolve('session')
+  const loading = adoptSandbox(ready({ status: 'loading', current: null }))
+  loading.resolve('session')
+  const once = adoptSandbox(ready())
+  once.resolve('session')
+  once.update(ready({ current: { provider: 'magpie', model: 'auto/deepseek-v4.1-flash' } }))
+  assert.deepEqual([...history.reached, ...loading.reached], [])
+  assert.equal(once.reached.length, 1)
 })

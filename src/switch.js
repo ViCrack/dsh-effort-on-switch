@@ -12,6 +12,25 @@ function view(target, overrides) {
   })
 }
 
+// Remember the model the user actually picked: the catalogue projection offers it to new
+// sessions, which otherwise follow the profile config Magpie rewrites on every sync.
+function rememberRoute(preferences, route) {
+  const entry = { provider: route.provider, model: route.model }
+  let history = []
+  try {
+    const raw = preferences.get('@recent')
+    if (typeof raw === 'string') {
+      const parsed = JSON.parse(raw)
+      if (Array.isArray(parsed)) history = parsed
+    }
+  } catch {
+    // A malformed history only costs the older entries.
+  }
+  const kept = history.filter(item => item?.provider !== entry.provider || item?.model !== entry.model)
+  kept.unshift(entry)
+  return preferences.put('@recent', JSON.stringify(kept.slice(0, 8)))
+}
+
 export function registerSwitch(ctx, preferences) {
   const controller = ctx.sessionController
   const instance = controller[original] ?? controller
@@ -96,6 +115,7 @@ function selectWithPolicy(receiver, native, commands, request, preferences, logg
           if (automatic ? previousChoice === undefined : previousChoice !== (next.reasoningEffort ?? null)) {
             await preferences.put(key, automatic ? false : next.reasoningEffort ?? null)
           }
+          if (switching || next.reasoningEffort !== undefined) await rememberRoute(preferences, next)
         } catch (error) {
           logger.warn(`dsh-effort-on-switch: selection applied, preference could not be saved: ${error.message}`)
         }

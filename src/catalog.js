@@ -10,14 +10,24 @@ function routable(groups, selection) {
   return !!group && Array.isArray(group.models) && group.models.some(({ id }) => id === selection.model)
 }
 
-// DSH keeps the remembered route even after a provider stops serving that model, so a
-// fresh session opens on an empty "choose a model" trigger. Publish a usable default
-// instead; the remembered choice stays untouched for when the model comes back.
-function usableDefault(selection, groups) {
-  if (routable(groups, selection)) return selection
-  const group = groups.find(({ id }) => id === selection?.provider) ?? groups[0]
-  const model = (Array.isArray(group?.models) ? group.models : [])[0]
-  return model === undefined ? selection : { provider: group.id, model: model.id }
+// Routes the user actually picked, newest first. DSH's own default comes from the profile
+// config, which the plugin deliberately leaves alone, so a new session would otherwise
+// open on whatever Magpie last wrote instead of the model the user just used.
+export function recentRoutes(preferences) {
+  try {
+    const raw = preferences.get('@recent')
+    if (typeof raw !== 'string') return []
+    const parsed = JSON.parse(raw)
+    if (!Array.isArray(parsed)) return []
+    return parsed.filter(route => typeof route?.provider === 'string' && typeof route.model === 'string')
+  } catch {
+    return []
+  }
+}
+
+function usableDefault(selection, groups, recent) {
+  const used = recent.find(route => routable(groups, route))
+  return used ?? selection
 }
 
 export function projectCatalog(catalog, preferences, startup = catalog?.default) {
@@ -31,7 +41,7 @@ export function projectCatalog(catalog, preferences, startup = catalog?.default)
     }
     return { ...model, reasoning: { ...model.reasoning, defaultEffort: effort } }
   }) }))
-  return { ...catalog, default: usableDefault(catalog?.default, groups), groups }
+  return { ...catalog, default: usableDefault(catalog?.default, groups, recentRoutes(preferences)), groups }
 }
 
 export function registerCatalog(ctx, preferences, observe) {
