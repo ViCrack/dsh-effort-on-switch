@@ -10,8 +10,6 @@ function group(id, models) {
 
 const efforts = (...ids) => ({ efforts: ids.map(id => ({ id })) })
 
-const preferences = history => ({ get: id => id === '@recent' ? JSON.stringify(history) : undefined })
-
 // Mirrors Cordis' traceable service proxy: reading `ctx` on the caller-facing
 // proxy yields the caller's context, while the service instance keeps its own.
 function host(catalog, preferences = { get: () => undefined }) {
@@ -65,40 +63,6 @@ test('modelCatalog runs on the service context instead of the caller context', a
   assert.equal(catalog.groups.length, 1)
   // The owner projection still applies the plugin's highest-effort policy.
   assert.equal(catalog.groups[0].models[0].reasoning.defaultEffort, 'high')
-})
-
-test('the model the user picked last wins over the configured default', async () => {
-  const h = host({
-    default: { provider: 'magpie-responses', model: 'ztn/deepseek-v4-flash' },
-    groups: [group('magpie', ['auto/deepseek-v4.1-flash']), group('magpie-responses', ['ztn/deepseek-v4-flash', 'zzzcoding/gpt-6-astra'])],
-  }, preferences([
-    { provider: 'magpie-responses', model: 'zzzcoding/gpt-6-astra' },
-    { provider: 'magpie-responses', model: 'ztn/deepseek-v4-flash' },
-  ]))
-  assert.deepEqual((await h.catalog()).default, { provider: 'magpie-responses', model: 'zzzcoding/gpt-6-astra' })
-})
-
-test('a default whose model is gone is replaced by the newest model still served', async () => {
-  const h = host({
-    default: { provider: 'magpie-responses', model: 'ztn/glm-5.3-flash' },
-    groups: [group('magpie', ['auto/deepseek-v4.1-flash']), group('magpie-responses', ['ztn/deepseek-v4-flash', 'zzzcoding/gpt-6-astra'])],
-  }, preferences([
-    { provider: 'magpie-responses', model: 'ztn/glm-5.3-flash' },
-    { provider: 'retired-gateway', model: 'gone' },
-    { provider: 'magpie-responses', model: 'ztn/deepseek-v4-flash' },
-  ]))
-  assert.deepEqual((await h.catalog()).default, { provider: 'magpie-responses', model: 'ztn/deepseek-v4-flash' })
-})
-
-test('without a usable history the native default is left untouched', async () => {
-  const h = host({
-    default: { provider: 'magpie-responses', model: 'ztn/glm-5.3-flash' },
-    groups: [group('magpie-responses', ['ztn/deepseek-v4-flash'])],
-  })
-  assert.deepEqual((await h.catalog()).default, { provider: 'magpie-responses', model: 'ztn/glm-5.3-flash' })
-  const broken = host({ default: { provider: 'p', model: 'm' }, groups: [] },
-    { get: id => id === '@recent' ? '{not json' : undefined })
-  assert.deepEqual((await broken.catalog()).default, { provider: 'p', model: 'm' })
 })
 
 test('a routable default and an empty catalogue are left alone', async () => {

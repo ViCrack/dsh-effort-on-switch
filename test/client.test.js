@@ -12,9 +12,19 @@ function row(selection, beforeSelect) {
   return { id: `${selection.provider}/${selection.model}`, selection, beforeSelect }
 }
 
-function sandbox(startWithModel = true) {
+function storage(seed = []) {
+  const data = new Map([['dsh-effort-on-switch/recent', JSON.stringify(seed)]])
+  return {
+    getItem: key => data.get(key) ?? null,
+    setItem: (key, value) => { data.set(key, String(value)) },
+    read: () => JSON.parse(data.get('dsh-effort-on-switch/recent') ?? '[]'),
+  }
+}
+
+function sandbox(startWithModel = true, memory = []) {
   let descriptor
-  runInNewContext(source, { window: { __ModuleLoader__: { load(value) { descriptor = value } } } })
+  const saved = storage(memory)
+  runInNewContext(source, { window: { localStorage: saved, __ModuleLoader__: { load(value) { descriptor = value } } } })
   assert.equal(descriptor.id, 'dsh-effort-on-switch')
   const accessors = new Map()
   const disposers = []
@@ -49,7 +59,7 @@ function sandbox(startWithModel = true) {
   }
   const register = value => accessors.get('commandUi.register').get(commands)(value)
   const dispose = () => { for (const stop of disposers.reverse()) stop() }
-  return { reached, get, pick, directory, contributions, register, dispose, initial }
+  return { reached, get, pick, directory, contributions, register, dispose, initial, saved }
 }
 
 for (const route of [
@@ -134,9 +144,13 @@ test('unload leaves a more recent command contribution in place', () => {
   assert.equal(h.contributions.get('model'), replacement)
 })
 
-function adoptSandbox(state) {
+const route = (provider, model) => ({ provider, model })
+const lastUsed = (provider, model) => [route(provider, model)]
+
+function adoptSandbox(state, memory = []) {
   let descriptor
-  runInNewContext(source, { window: { __ModuleLoader__: { load(value) { descriptor = value } } } })
+  const saved = storage(memory)
+  runInNewContext(source, { window: { localStorage: saved, __ModuleLoader__: { load(value) { descriptor = value } } } })
   assert.equal(descriptor.id, 'dsh-effort-on-switch')
   const accessors = new Map()
   const reached = []
@@ -164,7 +178,7 @@ function adoptSandbox(state) {
     effect(start) { start() },
   })
   const resolve = accessors.get('modelDirectories.directoryFor').get({ [original]: { directoryFor: () => directory } })
-  return { reached, listeners, resolve, update(next) { snapshot = next; for (const listener of [...listeners]) listener() } }
+  return { reached, listeners, resolve, saved, update(next) { snapshot = next; for (const listener of [...listeners]) listener() } }
 }
 
 function ready(overrides = {}) {
@@ -172,7 +186,7 @@ function ready(overrides = {}) {
     status: 'ready',
     routable: true,
     blank: true,
-    current: { provider: 'magpie-responses', model: 'zzzcoding/gpt-6-astra' },
+    current: { provider: 'magpie', model: 'auto/deepseek-v4.1-flash' },
     groups: [
       { id: 'magpie', models: [{ id: 'auto/deepseek-v4.1-flash' }] },
       { id: 'magpie-responses', models: [{ id: 'ztn/deepseek-v4-flash' }, { id: 'zzzcoding/gpt-6-astra' }] },
@@ -181,32 +195,66 @@ function ready(overrides = {}) {
   }
 }
 
-test('a blank session adopts the model the catalogue offers it', () => {
+test('a blank session adopts the model used last', () => {
+  const h = adoptSandbox(ready(), lastUsed('magpie-responses', 'zzzcoding/gpt-6-astra'))
+  h.resolve('session')
+  assert.deepEqual(h.reached, [route('magpie-responses', 'zzzcoding/gpt-6-astra')])
+})
+
+test('a blank session already on the remembered model is left alone', () => {
+  const h = adoptSandbox(ready({ current: route('magpie-responses', 'zzzcoding/gpt-6-astra') }), lastUsed('magpie-responses', 'zzzcoding/gpt-6-astra'))
+  h.resolve('session')
+  assert.deepEqual(h.reached, [])
+})
+
+test('a vanished model falls back to the newest remembered route still served', () => {
+  const h = adoptSandbox(ready(), [
+    route('magpie-responses', 'ztn/glm-5.3-flash'),
+    route('retired-gateway', 'gone'),
+    route('magpie-responses', 'ztn/deepseek-v4-flash'),
+  ])
+  h.resolve('session')
+  assert.deepEqual(h.reached, [route('magpie-responses', 'ztn/deepseek-v4-flash')])
+})
+
+test('with nothing remembered the configured default stands', () => {
   const h = adoptSandbox(ready())
   h.resolve('session')
-  assert.deepEqual(h.reached, [{ provider: 'magpie-responses', model: 'zzzcoding/gpt-6-astra' }])
-})
-
-test('a vanished model falls back to a served model of the same provider', () => {
-  const h = adoptSandbox(ready({ routable: false, current: { provider: 'magpie-responses', model: 'ztn/glm-5.3-flash' } }))
-  h.resolve('session')
-  assert.deepEqual(h.reached, [{ provider: 'magpie-responses', model: 'ztn/deepseek-v4-flash' }])
-})
-
-test('a vanished provider falls back to the first served group', () => {
-  const h = adoptSandbox(ready({ routable: false, current: { provider: 'retired-gateway', model: 'gone' } }))
-  h.resolve('session')
-  assert.deepEqual(h.reached, [{ provider: 'magpie', model: 'auto/deepseek-v4.1-flash' }])
+  assert.deepEqual(h.reached, [])
 })
 
 test('sessions with history, a loading state or a later update are left alone', () => {
-  const history = adoptSandbox(ready({ blank: false }))
+  const memory = lastUsed('magpie-responses', 'zzzcoding/gpt-6-astra')
+  const history = adoptSandbox(ready({ blank: false }), memory)
   history.resolve('session')
-  const loading = adoptSandbox(ready({ status: 'loading', current: null }))
+  const loading = adoptSandbox(ready({ status: 'loading', current: null }), memory)
   loading.resolve('session')
-  const once = adoptSandbox(ready())
+  const once = adoptSandbox(ready(), memory)
   once.resolve('session')
-  once.update(ready({ current: { provider: 'magpie', model: 'auto/deepseek-v4.1-flash' } }))
+  once.update(ready({ current: route('magpie', 'auto/deepseek-v4.1-flash') }))
   assert.deepEqual([...history.reached, ...loading.reached], [])
   assert.equal(once.reached.length, 1)
+})
+
+test('the picker remembers what the user chose', async () => {
+  const h = sandbox()
+  await h.pick({ ...magpie })
+  assert.deepEqual(h.saved.read(), [route(magpie.provider, magpie.model)])
+  await h.pick({ provider: 'work-gateway', model: 'fresh' })
+  assert.deepEqual(h.saved.read(), [route('work-gateway', 'fresh'), route(magpie.provider, magpie.model)])
+  await h.pick({ ...magpie })
+  assert.deepEqual(h.saved.read(), [route(magpie.provider, magpie.model), route('work-gateway', 'fresh')])
+})
+
+test('a rejected pick is not remembered', async () => {
+  const h = sandbox()
+  h.directory.select = () => Promise.resolve({ ok: false, error: { code: 'session/writer-held' } })
+  await h.pick({ ...magpie })
+  assert.deepEqual(h.saved.read(), [])
+})
+
+test('the memory keeps only the eight newest routes', async () => {
+  const h = sandbox()
+  for (let index = 0; index < 10; index += 1) await h.pick({ provider: 'gateway', model: `model-${index}` })
+  assert.deepEqual(h.saved.read().map(item => item.model), ['model-9', 'model-8', 'model-7', 'model-6', 'model-5', 'model-4', 'model-3', 'model-2'])
 })

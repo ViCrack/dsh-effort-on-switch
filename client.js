@@ -2,6 +2,39 @@ window.__ModuleLoader__.load({
   id: 'dsh-effort-on-switch',
   factory() {
     const original = Symbol.for('cordis.original')
+    const MEMORY_KEY = 'dsh-effort-on-switch/recent'
+    const LIMIT = 8
+
+    // The composer keeps one Host-generation catalogue for the whole app run, so a
+    // catalogue default computed on the Host goes stale as soon as you switch. Keep the
+    // memory here instead: it is updated by the very pick the user made.
+    function history() {
+      try {
+        const parsed = JSON.parse(window.localStorage.getItem(MEMORY_KEY) ?? '[]')
+        return Array.isArray(parsed)
+          ? parsed.filter(route => typeof route?.provider === 'string' && typeof route.model === 'string')
+          : []
+      } catch {
+        return []
+      }
+    }
+
+    function remember(selection) {
+      try {
+        const entry = { provider: selection.provider, model: selection.model }
+        const kept = history().filter(route => route.provider !== entry.provider || route.model !== entry.model)
+        kept.unshift(entry)
+        window.localStorage.setItem(MEMORY_KEY, JSON.stringify(kept.slice(0, LIMIT)))
+      } catch {
+        // Private modes and blocked storage only cost the memory.
+      }
+    }
+
+    function served(groups, route) {
+      const group = groups.find(({ id }) => id === route.provider)
+      return !!group && Array.isArray(group.models) && group.models.some(({ id }) => id === route.model)
+    }
+
     return {
       name: 'dsh-effort-on-switch',
       inject: ['commandUi', 'modelDirectories'],
@@ -15,21 +48,13 @@ window.__ModuleLoader__.load({
         const originals = new WeakMap()
         const adopted = new WeakSet()
 
-        function firstServed(groups, current) {
-          const group = groups.find(({ id }) => id === current.provider) ?? groups[0]
-          const model = (Array.isArray(group?.models) ? group.models : [])[0]
-          return model === undefined ? undefined : { provider: group.id, model: model.id }
-        }
-
-        // DSH seeds a session from the profile config, which Magpie rewrites on every sync.
-        // The catalogue shown to the picker carries the model you used last, so point a
-        // still-blank session at it; otherwise the composer would name one model while the
-        // request runs on another.
-        function adoptCatalogModel(directory) {
+        // A new session starts on whatever the profile config names, and Magpie rewrites
+        // that config on every sync. Point a still-blank session at the model you used
+        // last, so the composer names the model the request will actually run on.
+        function adoptRemembered(directory) {
           const store = directory?.store
           if (!store || adopted.has(directory) || typeof store.subscribe !== 'function'
               || typeof store.getSnapshot !== 'function' || typeof directory.select !== 'function') return
-          const attempted = new Set()
           const stop = store.subscribe(attempt)
           attempt()
 
@@ -40,15 +65,12 @@ window.__ModuleLoader__.load({
             // Sessions with history keep whatever they were using.
             if (typeof directory.isBlank !== 'function' || !directory.isBlank()) return
             const groups = Array.isArray(state.groups) ? state.groups : []
-            const target = state.routable === true
-              ? { provider: state.current.provider, model: state.current.model }
-              : firstServed(groups, state.current)
-            if (target === undefined) return
-            const key = `${target.provider}/${target.model}`
-            if (attempted.has(key)) return
-            attempted.add(key)
+            const target = history().find(route => served(groups, route))
             adopted.add(directory)
             if (typeof stop === 'function') stop()
+            if (target === undefined) return
+            if (state.routable === true && state.current.provider === target.provider
+                && state.current.model === target.model) return
             try {
               Promise.resolve(directory.select(target)).catch(() => {})
             } catch {
@@ -79,6 +101,32 @@ window.__ModuleLoader__.load({
           return wrapped
         }
 
+        function wrapDirectory(directory, sessionId) {
+          return new Proxy(directory, { get(object, key) {
+            if (key !== 'select') return Reflect.get(object, key, object)
+            return selection => {
+              const dispatch = route => object.select(route)
+              const picked = picking !== undefined && picking.sessionId === sessionId
+                && picking.row === `${selection.provider}/${selection.model}`
+              const request = picked ? { provider: selection.provider, model: selection.model } : selection
+              if (picked) {
+                // Re-picking the row the session already runs on must not look like an
+                // assignment the user did not make; native state stays as it is.
+                let current
+                try { current = object.store?.getSnapshot?.()?.current } catch { current = undefined }
+                if (current?.provider === request.provider && current?.model === request.model) {
+                  return Promise.resolve({ ok: true, value: undefined })
+                }
+              }
+              const result = dispatch(request)
+              return Promise.resolve(result).then(value => {
+                if (value?.ok !== false) remember(request)
+                return value
+              })
+            }
+          } })
+        }
+
         ctx.accessor('commandUi.register', {
           get(receiver) {
             const register = receiver[original].register
@@ -99,23 +147,10 @@ window.__ModuleLoader__.load({
           get(receiver) {
             return function (sessionId) {
               const directory = receiver[original].directoryFor.call(receiver, sessionId)
-              adoptCatalogModel(directory)
-              if (picking === undefined || picking.sessionId !== sessionId) return directory
-              const { row } = picking
-              return new Proxy(directory, { get(object, key) {
-                if (key !== 'select') return Reflect.get(object, key, object)
-                return selection => {
-                  const { provider, model } = selection
-                  if (row === `${provider}/${model}`) {
-                    const { current } = object.store.getSnapshot()
-                    if (current?.provider === provider && current.model === model) {
-                      return Promise.resolve({ ok: true, value: undefined })
-                    }
-                    return object.select({ provider, model })
-                  }
-                  return object.select(selection)
-                }
-              } })
+              adoptRemembered(directory)
+              // Only the picker's own record needs rewriting, and only while the native
+              // callback is on its synchronous path.
+              return picking?.sessionId === sessionId ? wrapDirectory(directory, sessionId) : directory
             }
           },
         })

@@ -4,32 +4,6 @@ function groupsOf(catalog) {
   return Array.isArray(catalog?.groups) ? catalog.groups : []
 }
 
-function routable(groups, selection) {
-  if (typeof selection?.provider !== 'string' || typeof selection.model !== 'string') return false
-  const group = groups.find(({ id }) => id === selection.provider)
-  return !!group && Array.isArray(group.models) && group.models.some(({ id }) => id === selection.model)
-}
-
-// Routes the user actually picked, newest first. DSH's own default comes from the profile
-// config, which the plugin deliberately leaves alone, so a new session would otherwise
-// open on whatever Magpie last wrote instead of the model the user just used.
-export function recentRoutes(preferences) {
-  try {
-    const raw = preferences.get('@recent')
-    if (typeof raw !== 'string') return []
-    const parsed = JSON.parse(raw)
-    if (!Array.isArray(parsed)) return []
-    return parsed.filter(route => typeof route?.provider === 'string' && typeof route.model === 'string')
-  } catch {
-    return []
-  }
-}
-
-function usableDefault(selection, groups, recent) {
-  const used = recent.find(route => routable(groups, route))
-  return used ?? selection
-}
-
 export function projectCatalog(catalog, preferences, startup = catalog?.default) {
   const groups = groupsOf(catalog).map(group => ({ ...group, models: (Array.isArray(group.models) ? group.models : []).map(model => {
     if (!model?.reasoning) return model
@@ -41,7 +15,7 @@ export function projectCatalog(catalog, preferences, startup = catalog?.default)
     }
     return { ...model, reasoning: { ...model.reasoning, defaultEffort: effort } }
   }) }))
-  return { ...catalog, default: usableDefault(catalog?.default, groups, recentRoutes(preferences)), groups }
+  return { ...catalog, groups }
 }
 
 export function registerCatalog(ctx, preferences, observe) {
