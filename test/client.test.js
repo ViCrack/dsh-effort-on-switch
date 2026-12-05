@@ -12,19 +12,33 @@ function row(selection, beforeSelect) {
   return { id: `${selection.provider}/${selection.model}`, selection, beforeSelect }
 }
 
-function storage(seed = []) {
-  const data = new Map([['dsh-effort-on-switch/recent', JSON.stringify(seed)]])
+function cookieJar() {
+  const jar = new Map()
   return {
-    getItem: key => data.get(key) ?? null,
-    setItem: (key, value) => { data.set(key, String(value)) },
-    read: () => JSON.parse(data.get('dsh-effort-on-switch/recent') ?? '[]'),
+    get cookie() { return [...jar].map(([name, value]) => `${name}=${value}`).join('; ') },
+    set cookie(raw) {
+      const [pair] = String(raw).split(';')
+      const at = pair.indexOf('=')
+      if (at > 0) jar.set(pair.slice(0, at).trim(), pair.slice(at + 1).trim())
+    },
   }
 }
 
-function sandbox(startWithModel = true, memory = []) {
+function storage(seed = []) {
+  const data = new Map([['dsh-effort-on-switch-recent', JSON.stringify(seed)]])
+  return {
+    getItem: key => data.get(key) ?? null,
+    setItem: (key, value) => { data.set(key, String(value)) },
+    read: () => JSON.parse(data.get('dsh-effort-on-switch-recent') ?? '[]'),
+  }
+}
+
+function sandbox(startWithModel = true, memory = [], cookies) {
   let descriptor
   const saved = storage(memory)
-  runInNewContext(source, { window: { localStorage: saved, __ModuleLoader__: { load(value) { descriptor = value } } } })
+  const browser = { localStorage: saved, __ModuleLoader__: { load(value) { descriptor = value } } }
+  if (cookies) browser.document = cookies
+  runInNewContext(source, { window: browser })
   assert.equal(descriptor.id, 'dsh-effort-on-switch')
   const accessors = new Map()
   const disposers = []
@@ -147,10 +161,12 @@ test('unload leaves a more recent command contribution in place', () => {
 const route = (provider, model) => ({ provider, model })
 const lastUsed = (provider, model) => [route(provider, model)]
 
-function adoptSandbox(state, memory = []) {
+function adoptSandbox(state, memory = [], cookies) {
   let descriptor
   const saved = storage(memory)
-  runInNewContext(source, { window: { localStorage: saved, __ModuleLoader__: { load(value) { descriptor = value } } } })
+  const browser = { localStorage: saved, __ModuleLoader__: { load(value) { descriptor = value } } }
+  if (cookies) browser.document = cookies
+  runInNewContext(source, { window: browser })
   assert.equal(descriptor.id, 'dsh-effort-on-switch')
   const accessors = new Map()
   const reached = []
@@ -257,4 +273,24 @@ test('the memory keeps only the eight newest routes', async () => {
   const h = sandbox()
   for (let index = 0; index < 10; index += 1) await h.pick({ provider: 'gateway', model: `model-${index}` })
   assert.deepEqual(h.saved.read().map(item => item.model), ['model-9', 'model-8', 'model-7', 'model-6', 'model-5', 'model-4', 'model-3', 'model-2'])
+})
+
+test('the memory survives a changed GUI port because it lives in a cookie', async () => {
+  const jar = cookieJar()
+  const first = sandbox(true, [], jar)
+  await first.pick({ provider: 'magpie-responses', model: 'ztn/deepseek-v4-flash' })
+  // A restart serves the UI on a new ephemeral port, so localStorage starts empty here.
+  const second = sandbox(true, [], jar)
+  await second.pick({ provider: 'magpie-responses', model: 'zzzcoding/gpt-6-astra' })
+  const adopted = adoptSandbox(ready({ current: route('magpie', 'auto/deepseek-v4.1-flash') }), [], jar)
+  adopted.resolve('session')
+  assert.deepEqual(adopted.reached, [route('magpie-responses', 'zzzcoding/gpt-6-astra')])
+})
+
+test('cookies win over a stale localStorage copy', () => {
+  const jar = cookieJar()
+  jar.cookie = `dsh-effort-on-switch-recent=${encodeURIComponent('[{"provider":"magpie","model":"auto/deepseek-v4.1-flash"}]')}; Path=/`
+  const h = adoptSandbox(ready({ current: route('magpie-responses', 'zzzcoding/gpt-6-astra') }), [route('magpie-responses', 'ztn/deepseek-v4-flash')], jar)
+  h.resolve('session')
+  assert.deepEqual(h.reached, [route('magpie', 'auto/deepseek-v4.1-flash')])
 })

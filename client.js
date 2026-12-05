@@ -2,15 +2,41 @@ window.__ModuleLoader__.load({
   id: 'dsh-effort-on-switch',
   factory() {
     const original = Symbol.for('cordis.original')
-    const MEMORY_KEY = 'dsh-effort-on-switch/recent'
+    // Cookies are scoped by host, not by port, and the desktop serves the UI on an
+    // ephemeral 127.0.0.1 port that changes on every start. Keeping the memory in
+    // localStorage would therefore reset each restart, so the cookie is the primary
+    // store and localStorage is only the fallback when cookies are unavailable.
+    const MEMORY_KEY = 'dsh-effort-on-switch-recent'
     const LIMIT = 8
 
     // The composer keeps one Host-generation catalogue for the whole app run, so a
     // catalogue default computed on the Host goes stale as soon as you switch. Keep the
     // memory here instead: it is updated by the very pick the user made.
+    function fromCookie() {
+      try {
+        const pairs = String(window.document?.cookie ?? '').split(';')
+        for (const pair of pairs) {
+          const at = pair.indexOf('=')
+          if (at < 0 || pair.slice(0, at).trim() !== MEMORY_KEY) continue
+          return decodeURIComponent(pair.slice(at + 1).trim())
+        }
+      } catch {
+        // Cookies can be blocked; the fallback below still works.
+      }
+      return undefined
+    }
+
+    function fromStorage() {
+      try {
+        return window.localStorage.getItem(MEMORY_KEY) ?? undefined
+      } catch {
+        return undefined
+      }
+    }
+
     function history() {
       try {
-        const parsed = JSON.parse(window.localStorage.getItem(MEMORY_KEY) ?? '[]')
+        const parsed = JSON.parse(fromCookie() ?? fromStorage() ?? '[]')
         return Array.isArray(parsed)
           ? parsed.filter(route => typeof route?.provider === 'string' && typeof route.model === 'string')
           : []
@@ -20,13 +46,19 @@ window.__ModuleLoader__.load({
     }
 
     function remember(selection) {
+      const entry = { provider: selection.provider, model: selection.model }
+      const kept = history().filter(route => route.provider !== entry.provider || route.model !== entry.model)
+      kept.unshift(entry)
+      const encoded = JSON.stringify(kept.slice(0, LIMIT))
       try {
-        const entry = { provider: selection.provider, model: selection.model }
-        const kept = history().filter(route => route.provider !== entry.provider || route.model !== entry.model)
-        kept.unshift(entry)
-        window.localStorage.setItem(MEMORY_KEY, JSON.stringify(kept.slice(0, LIMIT)))
+        window.document.cookie = `${MEMORY_KEY}=${encodeURIComponent(encoded)}; Path=/; Max-Age=31536000; SameSite=Lax`
       } catch {
-        // Private modes and blocked storage only cost the memory.
+        // Private modes and blocked cookies only cost the memory.
+      }
+      try {
+        window.localStorage.setItem(MEMORY_KEY, encoded)
+      } catch {
+        // Same here: storage may be unavailable.
       }
     }
 
