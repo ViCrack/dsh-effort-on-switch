@@ -66,9 +66,9 @@ test('respect downstream effort and cancellation during model resolution', async
 
 test('only owner catalogues are projected; no mutation, private lookup or default for guests', async () => {
   const catalog = { default: route, failures: [], groups: [{ id: 'p', models: [{ id: 'm', reasoning }, { id: 'empty', reasoning: { efforts: [] } }] }] }
-  const service = { modelCatalog: async () => catalog }
+  const service = { catalog: async () => catalog }
   let accessor, reads = 0
-  registerCatalog({ sessionController: service, accessor(path, { get }) { assert.equal(path, 'sessionController.modelCatalog'); accessor = get } }, { get() { reads++; return null } })
+  registerCatalog({ modelController: service, accessor(path, { get }) { assert.equal(path, 'modelController.catalog'); accessor = get } }, { get() { reads++; return null } })
   const query = kind => accessor({ [Symbol.for('cordis.original')]: service, ctx: { invocation: { peer: { principal: { kind } } } } })()
   assert.equal(await query('guest'), catalog)
   assert.equal(await query(undefined), catalog)

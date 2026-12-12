@@ -20,15 +20,15 @@ export function projectCatalog(catalog, preferences, startup = catalog?.default)
 
 export function registerCatalog(ctx, preferences, observe) {
   const original = Symbol.for('cordis.original')
-  const instance = ctx.sessionController[original] ?? ctx.sessionController
-  return ctx.accessor('sessionController.modelCatalog', { get(receiver) {
+  const instance = ctx.modelController[original] ?? ctx.modelController
+  return ctx.accessor('modelController.catalog', { get(receiver) {
     const actual = receiver[original] ?? receiver
     return async function (...args) {
       // `receiver` is the caller-facing traceable proxy, so its `ctx` is the
       // caller's context (gateway). Run the native method on the service
       // instance instead; its own `ctx` carries the service's inject grants
       // (agentDefaultModel and friends).
-      const catalog = await Reflect.apply(actual.modelCatalog, actual, args)
+      const catalog = await Reflect.apply(actual.catalog, actual, args)
       if (actual !== instance || receiver.ctx?.invocation?.peer?.principal?.kind !== 'owner') return catalog
       try {
         const projected = projectCatalog(catalog, preferences)

@@ -4,7 +4,7 @@ import { registerCatalog } from './src/catalog.js'
 import { registerSwitch } from './src/switch.js'
 
 export const name = 'dsh-effort-on-switch'
-export const inject = ['sessionController', 'storageDomain', 'llm', 'agentDefaultModel']
+export const inject = ['sessionController', 'modelController', 'storageDomain', 'llm', 'agentDefaultModel']
 
 // The projection is the only place that sees what DSH actually serves, so keep its last
 // shape beside the preferences. `@catalog` is not a route key; it is a diagnostic row.

@@ -29,7 +29,7 @@ function host(catalog, preferences = { get: () => undefined }) {
   const service = {
     ctx: serviceContext,
     // Mirrors buildModelCatalog's default argument, which reads the service ctx.
-    async modelCatalog() {
+    async catalog() {
       this.ctx.agentDefaultModel.currentSelection()
       return catalog
     },
@@ -44,17 +44,17 @@ function host(catalog, preferences = { get: () => undefined }) {
   let accessorGet
   const observed = []
   registerCatalog({
-    sessionController: receiver,
+    modelController: receiver,
     logger: { warn() {} },
     accessor(path, { get }) {
-      assert.equal(path, 'sessionController.modelCatalog')
+      assert.equal(path, 'modelController.catalog')
       accessorGet = get
     },
   }, preferences, value => observed.push(value))
   return { receiver, observed, catalog: () => accessorGet(receiver)() }
 }
 
-test('modelCatalog runs on the service context instead of the caller context', async () => {
+test('modelController.catalog runs on the service context instead of the caller context', async () => {
   const h = host({
     default: { provider: 'provider', model: 'model' },
     groups: [group('provider', [{ id: 'model', reasoning: efforts('medium', 'high') }])],
