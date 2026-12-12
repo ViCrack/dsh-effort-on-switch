@@ -36,7 +36,7 @@ function memoryTable() {
 
 // Only the host services are doubles. A request always enters through the accessor
 // installed by registerSwitch and shares the live session model and preference table.
-function host({ current = selection(A, 'medium'), table = memoryTable(), principal = 'owner' } = {}) {
+function host({ current = selection(A, 'medium'), table = memoryTable(), principal = 'owner', protectDefault } = {}) {
   const state = {
     current, table, global: selection(A, 'medium'),
     catalogue: {
@@ -121,7 +121,7 @@ function host({ current = selection(A, 'medium'), table = memoryTable(), princip
       resolveAccessor = get
     },
     logger: { warn(message) { assert.fail(message) } },
-  }, table)
+  }, table, { protectDefault })
   const dispatch = request => resolveAccessor(receiver)(request)
   return Object.assign(state, {
     receiver, dispatch,
@@ -152,6 +152,23 @@ test('the first switch in a blank session uses the startup route shown in its pi
   assert.deepEqual(h.current, selection(B, 'xhigh'))
   assert.deepEqual(h.global, selection(A, 'medium'))
   assert.deepEqual(h.saves, [])
+})
+
+test('protectDefault: false lets DSH save every switched selection as the default', async () => {
+  const h = host({ protectDefault: false })
+  await h.select(B)
+  assert.deepEqual(h.current, selection(B, 'xhigh'))
+  assert.deepEqual(h.global, selection(B, 'xhigh'))
+  assert.deepEqual(h.saves, [selection(B, 'xhigh')])
+
+  await h.select(B, 'low')
+  assert.deepEqual(h.global, selection(B, 'low'))
+  assert.deepEqual(h.saves, [selection(B, 'xhigh'), selection(B, 'low')])
+
+  await h.select(A)
+  assert.deepEqual(h.current, selection(A, 'medium'))
+  assert.deepEqual(h.global, selection(A, 'medium'))
+  assert.deepEqual(h.saves, [selection(B, 'xhigh'), selection(B, 'low'), selection(A, 'medium')])
 })
 
 test('startup effort wins over an old preference; deliberate edits on the startup route save globally', async () => {

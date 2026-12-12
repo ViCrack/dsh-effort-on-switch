@@ -19,7 +19,7 @@ function recordCatalog(preferences, projected) {
   if (typeof result?.catch === 'function') result.catch(() => {})
 }
 
-export async function apply(ctx) {
+export async function apply(ctx, config = {}) {
   const domain = await ctx.storageDomain.open({
     name: 'effort_on_switch', version: 1,
     tables: { models: { valueSchema: z.union([z.string().min(1), z.null(), z.literal(false)]) } },
@@ -27,7 +27,10 @@ export async function apply(ctx) {
   try {
     ctx.effect(() => () => domain.close())
     const preferences = domain.table('models')
-    registerSwitch(ctx, preferences)
+    // Magpie-managed setups keep the startup default untouched. After
+    // `magpie dsh model default`, set protectDefault: false so DSH saves the
+    // selection through agentDefaultModel.
+    registerSwitch(ctx, preferences, { protectDefault: config?.protectDefault !== false })
     registerCatalog(ctx, preferences, projected => recordCatalog(preferences, projected))
     registerForeground(ctx, preferences)
   } catch (error) {

@@ -12,7 +12,8 @@ function view(target, overrides) {
   })
 }
 
-export function registerSwitch(ctx, preferences) {
+export function registerSwitch(ctx, preferences, options = {}) {
+  const protectDefaultEnabled = options.protectDefault !== false
   const controller = ctx.sessionController
   const instance = controller[original] ?? controller
   const dispatch = instance.selectModel
@@ -38,13 +39,13 @@ export function registerSwitch(ctx, preferences) {
         // Private preferences belong to the profile owner. Shared guests follow DSH policy.
         const principal = receiver.ctx?.invocation?.peer?.principal
         if (principal?.kind !== 'owner') return forward()
-        return selectWithPolicy(receiver, native, commands, request, preferences, ctx.logger)
+        return selectWithPolicy(receiver, native, commands, request, preferences, ctx.logger, protectDefaultEnabled)
       }
     },
   })
 }
 
-function selectWithPolicy(receiver, native, commands, request, preferences, logger) {
+function selectWithPolicy(receiver, native, commands, request, preferences, logger, protectDefaultEnabled) {
   const next = { ...request }
   const context = commands.ctx
   const defaults = context.agentDefaultModel
@@ -70,9 +71,10 @@ function selectWithPolicy(receiver, native, commands, request, preferences, logg
         const current = agent.model.current() ?? startup
         const switching = !sameRoute(current, next)
         const automatic = next.reasoningEffort === undefined
-        // Even a manual adjustment to a different session model should stay local. A
-        // deliberate effort change on the startup model uses DSH's normal persistence.
-        protectDefault = automatic || switching || !sameRoute(startup, next)
+        // With Magpie managing the model field, a switch must stay local. After
+        // `magpie dsh model default`, DSH owns the default and the native
+        // saveSelection below should persist the new selection.
+        protectDefault = protectDefaultEnabled && (automatic || switching || !sameRoute(startup, next))
         const key = routeKey(next)
         const previousChoice = preferences.get(key)
         if (automatic) {
